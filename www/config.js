@@ -1,16 +1,13 @@
-// ضع هنا إعدادات مشروع Firebase الخاص بك (راجع README.md).
-// طالما القيمة null يعمل التطبيق في "الوضع التجريبي" ولا تُرسل أي بيانات.
-export const firebaseConfig = null;
-/* مثال:
+// إعدادات مشروع Firebase (modarreb-app). ليست سرية؛ الحماية من قواعد Firestore.
 export const firebaseConfig = {
-  apiKey: "AIza...",
-  authDomain: "your-project.firebaseapp.com",
-  projectId: "your-project",
-  storageBucket: "your-project.firebasestorage.app",
-  messagingSenderId: "000000000000",
-  appId: "1:000000000000:web:xxxxxxxx"
+  apiKey: "AIzaSyDWvynNNpXo4mFfs_h1J4y0Z8ooquF8hQM",
+  authDomain: "modarreb-app.firebaseapp.com",
+  projectId: "modarreb-app",
+  storageBucket: "modarreb-app.firebasestorage.app",
+  messagingSenderId: "285160168828",
+  appId: "1:285160168828:web:be8a64be112acc11b098f9",
+  measurementId: "G-Z74YYK3HHM"
 };
-*/
 
 export const COACH_NAME = "Taif Saleh James";
 
