@@ -1,0 +1,27 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isCoach() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // تُضاف وثيقة المدرب يدوياً من لوحة Firebase فقط
+    match /admins/{uid} { allow get: if owner(uid); allow write: if false; }
+
+    match /trainees/{uid} {
+      allow read, create, update: if owner(uid) || isCoach();
+      allow delete: if isCoach();
+
+      match /logs/{id} { allow read, write: if owner(uid) || isCoach(); }
+      match /workouts/{id} { allow read, write: if owner(uid) || isCoach(); }
+      // الخطة والاشتراك: المدرب فقط يعدّلها
+      match /plan/{id} { allow read: if owner(uid) || isCoach(); allow write: if isCoach(); }
+      match /messages/{id} {
+        allow read: if owner(uid) || isCoach();
+        allow create: if request.resource.data.text is string && request.resource.data.text.size() <= 2000
+          && ((owner(uid) && request.resource.data.from == 'trainee') || (isCoach() && request.resource.data.from == 'coach'));
+        allow delete: if isCoach();
+      }
+    }
+  }
+}
