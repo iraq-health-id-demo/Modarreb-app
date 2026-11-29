@@ -18,20 +18,23 @@ const apkUrl = () => {
   return `https://github.com/${owner}/${repo}/releases/latest/download/modarrebi.apk`;
 };
 
+// داخل APK يكون العنوان localhost، لذلك نستخدم رابط الموقع الذي يضيفه ملف البناء
+const siteUrl = () => native ? (window.SITE_URL || '') : location.href.split('#')[0];
+
 function installPage() {
-  const apk = apkUrl();
+  const apk = apkUrl(), url = siteUrl();
   root.innerHTML = `<main class="narrow">${brand(true)}<h2>ثبّت تطبيق مدربي</h2>
+    ${url ? `<section class="card"><h3>رابط التطبيق</h3><code>${esc(url)}</code></section>` : '<section class="card warn">رابط الموقع غير متوفر في هذه النسخة. تجده في GitHub ضمن Settings ثم Pages.</section>'}
     <section class="card"><h3>أندرويد</h3>
-      ${installEvent ? '<button class="btn big" id="inst">تثبيت التطبيق الآن</button>' : '<p>من متصفح Chrome: القائمة ⋮ ثم «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</p>'}
+      ${native ? '<p>أرسل رابط التطبيق للمشترك ليحمّل ملف APK من صفحة التثبيت.</p>' : installEvent ? '<button class="btn big" id="inst">تثبيت التطبيق الآن</button>' : '<p>من متصفح Chrome: القائمة ⋮ ثم «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</p>'}
       ${apk ? `<a class="btn ghost big" href="${esc(apk)}">تحميل ملف APK</a>` : ''}</section>
     <section class="card"><h3>آيفون (iOS)</h3><ol><li>افتح الرابط في متصفح Safari.</li><li>اضغط زر المشاركة.</li><li>اختر «إضافة إلى الشاشة الرئيسية» ثم «إضافة».</li></ol></section>
-    <button class="btn ghost big" id="share">مشاركة رابط التطبيق</button>
+    ${url ? '<button class="btn ghost big" id="share">مشاركة رابط التطبيق</button>' : ''}
     <a class="link center" href="#home">متابعة</a></main>`;
   $('#inst') && ($('#inst').onclick = async () => { await installEvent.prompt(); installEvent = null; route(); });
-  $('#share').onclick = async () => {
-    const url = location.href.split('#')[0];
-    try { if (navigator.share) await navigator.share({ title: 'مدربي', url }); else { await navigator.clipboard.writeText(url); toast('نُسخ الرابط'); } } catch {}
-  };
+  $('#share') && ($('#share').onclick = async () => {
+    try { if (navigator.share) await navigator.share({ title: 'مدربي', url }); else { await navigator.clipboard.writeText(url); toast('نُسخ الرابط'); } } catch { toast('اضغط مطولاً على الرابط لنسخه'); }
+  });
 }
 
 function authPage(mode = 'in') {
@@ -46,11 +49,15 @@ function authPage(mode = 'in') {
     <p class="muted center">المدرب: ${esc(COACH_NAME)}</p></main>`;
   $$('[data-demo]').forEach(b => b.onclick = () => { location.hash = '#home'; db.demoLogin(b.dataset.demo); });
   $$('[data-mode]').forEach(b => b.onclick = () => authPage(b.dataset.mode));
-  const errors = { 'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة', 'auth/email-already-in-use': 'هذا البريد مسجّل مسبقاً', 'auth/weak-password': 'كلمة المرور ضعيفة', 'auth/network-request-failed': 'لا يوجد اتصال بالإنترنت' };
+  const errors = { 'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة', 'auth/email-already-in-use': 'هذا البريد مسجّل مسبقاً', 'auth/weak-password': 'كلمة المرور ضعيفة', 'auth/network-request-failed': 'لا يوجد اتصال بالإنترنت',
+    'auth/operation-not-allowed': 'فعّل Email/Password في Firebase Authentication',
+    'auth/configuration-not-found': 'خدمة Authentication غير مفعّلة في Firebase',
+    'auth/invalid-email': 'صيغة البريد الإلكتروني غير صحيحة',
+    'auth/too-many-requests': 'محاولات كثيرة، انتظر قليلاً ثم حاول' };
   $('#af') && ($('#af').onsubmit = async e => {
     e.preventDefault(); const d = new FormData(e.target);
     try { await db[mode === 'up' ? 'signUp' : 'signIn'](d.get('email').trim(), d.get('pass')); }
-    catch (err) { toast(errors[err.code] || 'تعذر تسجيل الدخول'); }
+    catch (err) { console.error(err); toast(errors[err.code] || `تعذر تسجيل الدخول (${err.code || err.message})`); }
   });
   $('#reset') && ($('#reset').onclick = async () => {
     const email = $('[name=email]').value.trim(); if (!email) return toast('اكتب بريدك أولاً');
