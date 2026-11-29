@@ -12,6 +12,13 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
+      - name: Add public site link
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"; REPO="${GITHUB_REPOSITORY#*/}"
+          URL="https://$OWNER.github.io/$REPO/"
+          if [ "${REPO,,}" = "$OWNER.github.io" ]; then URL="https://$OWNER.github.io/"; fi
+          sed -i "s#<head>#<head><script>window.SITE_URL='$URL'</script>#" www/index.html
+          grep -F "$URL" www/index.html
       - run: npm install
       - run: npx cap add android
       - name: App icon, splash and version
