@@ -1,6 +1,9 @@
 import { $, $$, esc, icon, num, today, DAYS, MONTHS, parseItems, toast, brand, lineChart, shrink, avatar } from './ui.js';
 import { progressView, chatView, byDate, FIELDS } from './shared.js';
 import { COACH_NAME } from './config.js';
+import { findExercise, showExercise, setCustom } from './exercises.js';
+
+const infoBtn = name => findExercise(name) ? `<button type="button" class="info" data-exname="${esc(name)}" aria-label="شرح التمرين">?</button>` : '';
 
 const NAV = [['home', 'home', 'الرئيسية'], ['workouts', 'dumbbell', 'التمارين'], ['food', 'food', 'التغذية'], ['progress', 'chart', 'التقدم'], ['account', 'user', 'حسابي']];
 
@@ -80,6 +83,7 @@ export async function traineePage(ctx, page) {
   }
   if (page === 'profile') return profileForm(ctx, p);
   const [plan, member, logs, workouts] = await Promise.all([db.get(base + '/plan/current'), db.get(base + '/plan/membership'), db.list(base + '/logs'), db.list(base + '/workouts')]);
+  if (page === 'workouts') setCustom(await db.list('exercises').catch(() => []));
   if (ctx.token !== token) return;
   const dow = new Date().getDay();
   const day = plan?.workout?.[dow];
@@ -96,8 +100,8 @@ export async function traineePage(ctx, page) {
   if (page === 'workouts') {
     body = `<h2>برنامجي التدريبي</h2>
     <section class="card hl"><div class="row"><b>اليوم: ${DAYS[dow]}</b><span class="tag">${esc(day?.title || 'راحة')}</span></div>
-    ${items.map((x, i) => `<label class="ex"><input type="checkbox" data-i="${i}" ${log?.done?.includes(i) ? 'checked' : ''}><span><b>${esc(x.name)}</b><small>${x.sets ? esc(x.sets) + ' مجموعات' : ''} ${x.reps ? '× ' + esc(x.reps) : ''} ${esc(x.note)}</small></span></label>`).join('') || '<p class="muted">لا يوجد تمرين اليوم. استرح واستعد 💪</p>'}</section>
-    <h3>جدول الأسبوع</h3>${[6, 0, 1, 2, 3, 4, 5].map(i => { const d = plan?.workout?.[i]; return `<details class="card"><summary><b>${DAYS[i]}</b> — ${esc(d?.title || 'راحة')}</summary><ul>${parseItems(d?.items).map(x => `<li>${esc(x.name)} <small dir="ltr">${esc(x.sets)}${x.reps ? ' × ' + esc(x.reps) : ''}</small></li>`).join('')}</ul></details>`; }).join('')}`;
+    ${items.map((x, i) => `<div class="exrow"><label class="ex"><input type="checkbox" data-i="${i}" ${log?.done?.includes(i) ? 'checked' : ''}><span><b>${esc(x.name)}</b><small>${x.sets ? esc(x.sets) + ' مجموعات' : ''} ${x.reps ? '× ' + esc(x.reps) : ''} ${esc(x.note)}</small></span></label>${infoBtn(x.name)}</div>`).join('') || '<p class="muted">لا يوجد تمرين اليوم. استرح واستعد 💪</p>'}</section>
+    <h3>جدول الأسبوع</h3>${[6, 0, 1, 2, 3, 4, 5].map(i => { const d = plan?.workout?.[i]; return `<details class="card"><summary><b>${DAYS[i]}</b> — ${esc(d?.title || 'راحة')}</summary><ul>${parseItems(d?.items).map(x => `<li>${esc(x.name)} <small dir="ltr">${esc(x.sets)}${x.reps ? ' × ' + esc(x.reps) : ''}</small> ${infoBtn(x.name)}</li>`).join('')}</ul></details>`; }).join('')}`;
   } else if (page === 'food') {
     body = `<h2>نظام التغذية</h2>${plan?.calories || plan?.meals ? `<section class="card"><div class="metrics">
       ${[['السعرات', plan.calories], ['بروتين (غ)', plan.protein], ['كارب (غ)', plan.carbs], ['دهون (غ)', plan.fat]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v ?? '—')}</b></div>`).join('')}</div></section>
@@ -128,6 +132,7 @@ export async function traineePage(ctx, page) {
   root.innerHTML = shell(page, body, p.unreadTrainee);
 
   $('#out') && ($('#out').onclick = () => db.signOut());
+  $$('[data-exname]').forEach(b => b.onclick = () => { const e = findExercise(b.dataset.exname); if (e) showExercise(e); });
   $$('.ex input').forEach(c => c.onchange = () => {
     const done = $$('.ex input').filter(x => x.checked).map(x => +x.dataset.i);
     db.set(`${base}/workouts/${today()}`, { done, completed: done.length === items.length }).catch(() => toast('تعذر الحفظ'));
