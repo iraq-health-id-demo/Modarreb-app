@@ -65,3 +65,14 @@ summary{cursor:pointer}ul,ol{padding-inline-start:22px;margin-top:8px}code{displ
 .msg{align-self:flex-end;max-width:82%;background:var(--card);border-radius:16px;padding:8px 13px;white-space:pre-wrap;overflow-wrap:anywhere}.msg.me{align-self:flex-start;background:var(--lime);color:#071000}.msg time{font-size:.68rem;opacity:.65;display:block}
 #send{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}#send input{margin:0;border-radius:30px}#send .btn{padding:10px 14px}#send .ic{transform:scaleX(-1)}
 .toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:16px;right:16px;max-width:420px;margin:auto;background:#1b2633;border:1px solid var(--lime);border-radius:14px;padding:12px;text-align:center;z-index:30}
+
+.exrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}.exrow .ex{flex:1;border:0}
+.info{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--lime);background:none;color:var(--lime);font:inherit;font-weight:800;cursor:pointer}
+li .info{width:24px;height:24px;font-size:.8rem;vertical-align:middle;margin-inline-start:6px}
+.sheet{position:fixed;inset:0;z-index:40;background:#000b;display:flex;align-items:flex-end;justify-content:center}
+.sheet .panel{position:relative;width:100%;max-width:520px;max-height:92dvh;overflow:auto;background:#0b1118;border:1px solid var(--line);border-radius:22px 22px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;animation:up .3s ease both}
+.sheet .x{position:absolute;top:10px;inset-inline-start:10px;width:36px;height:36px;border-radius:50%;border:0;background:#1b2633;color:var(--text);font-size:1rem;cursor:pointer}
+.sheet h2{padding-inline-start:44px}.sheet .tag{align-self:flex-start}.sheet ol,.sheet ul{display:flex;flex-direction:column;gap:6px}
+.pic{width:100%;border-radius:16px;background:#080d13;border:1px solid var(--line)}.pic.fig{padding:8px}.pic.fig img{width:100%;height:auto;display:block;margin:auto}
+.pic.fig div{display:flex;justify-content:space-around;color:var(--muted);font-size:.8rem}img.pic{max-height:300px;object-fit:contain}
+     
