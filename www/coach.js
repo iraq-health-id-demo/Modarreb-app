@@ -1,6 +1,8 @@
 import { $, $$, esc, icon, today, DAYS, num, toast, brand, avatar } from './ui.js';
 import { progressView, chatView } from './shared.js';
 import { COACH_NAME } from './config.js';
+import { allExercises, setCustom, findExercise, showExercise } from './exercises.js';
+import { shrink } from './ui.js';
 
 const loadCoaches = async db => (await db.list('coaches')).filter(c => c.name);
 const NAV = [['home', 'users', 'المشتركين'], ['inbox', 'chat', 'الرسائل'], ['settings', 'user', 'حسابي']];
@@ -10,7 +12,7 @@ const daysLeft = end => end ? Math.round((new Date(end) - new Date(today())) / 8
 const TEMPLATES = {
   'صدر + ترايسبس': 'بنش برس مستوي | 4 | 10\nبنش مائل بالدمبل | 3 | 12\nتفتيح كيبل | 3 | 15\nترايسبس حبل | 4 | 12\nديبس | 3 | 10',
   'ظهر + بايسبس': 'سحب أمامي | 4 | 10\nتجديف بالبار | 4 | 10\nسحب أرضي | 3 | 12\nبايسبس بالبار | 3 | 12\nهامر كيرل | 3 | 12',
-  'أرجل': 'سكوات | 4 | 10\nمكبس أرجل | 4 | 12\nرفرفة أمامية | 3 | 15\nرفرفة خلفية | 3 | 12\nسمانة واقف | 4 | 15',
+  'أرجل': 'سكوات | 4 | 10\nمكبس أرجل | 4 | 12\nتمديد أرجل | 3 | 15\nثني أرجل | 3 | 12\nسمانة واقف | 4 | 15',
   'أكتاف + بطن': 'ضغط أكتاف دمبل | 4 | 10\nرفرفة جانبية | 4 | 15\nرفرفة خلفية للكتف | 3 | 15\nكرنش | 3 | 20\nبلانك | 3 | 45 ثانية',
   'كارديو': 'مشي مائل | 1 | 20 دقيقة\nدراجة | 1 | 15 دقيقة',
 };
@@ -25,6 +27,7 @@ export async function coachPage(ctx, page, id, tab) {
     return chatView(ctx, id, 'coach', p?.name || 'متدرب', '#t/' + id, !!p?.coachId && p.coachId !== user.uid);
   }
   if (page === 't' && id) return traineeDetail(ctx, id, tab || 'info');
+  if (page === 'exercises') return exercisesPage(ctx);
   if (page === 'settings') {
     const [me, coaches, requests] = await Promise.all([db.get('coaches/' + user.uid), loadCoaches(db), owner ? db.list('coachRequests').catch(() => []) : []]);
     if (ctx.token !== token) return;
@@ -33,6 +36,7 @@ export async function coachPage(ctx, page, id, tab) {
         <label>التخصص (اختياري)<input name="bio" maxlength="80" value="${esc(me?.bio)}"></label><button class="btn big">حفظ</button></form>
       ${owner ? `<h3>طلبات انضمام المدربين</h3>${requests.map(r => `<section class="card"><b>${esc(r.name)}</b><p class="muted" dir="ltr">${esc(r.email)}</p><div class="two"><button class="btn" data-ok="${esc(r.id)}">موافقة</button><button class="btn ghost" data-no="${esc(r.id)}">رفض</button></div></section>`).join('') || '<p class="muted">لا توجد طلبات. لإضافة مدرب: ينشئ حساباً جديداً، ثم يرسل الطلب من «أنا مدرب» أسفل النموذج.</p>'}
       <section class="card"><h3>المدربون (${coaches.length})</h3>${coaches.map(c => `<div class="row line"><span><b>${esc(c.name)}</b> <small>${esc(c.bio)}</small></span>${c.id === user.uid ? '<span class="tag">أنت</span>' : `<button class="btn ghost" data-rm="${esc(c.id)}">إزالة</button>`}</div>`).join('')}</section>` : ''}
+      <a class="item" href="#exercises">${icon('dumbbell')}<span>مكتبة التمارين وشرحها</span>${icon('back')}</a>
       <a class="item" href="#install">${icon('phone')}<span>رابط وتعليمات التثبيت</span>${icon('back')}</a><button class="btn big" id="out">${icon('out')} تسجيل الخروج</button>`);
     $('#out').onclick = () => db.signOut();
     const run = async (job, done) => {
@@ -110,6 +114,8 @@ async function traineeDetail(ctx, id, tab) {
   const owner = ctx.role === 'owner';
   const coaches = owner && tab === 'info' ? await loadCoaches(db) : [];
   if (ctx.token !== token) return;
+  if (tab === 'train') setCustom(await db.list('exercises').catch(() => []));
+  if (ctx.token !== token) return;
   const tabs = [['info', 'المعلومات'], ['train', 'التمارين'], ['food', 'التغذية'], ['prog', 'التطور']];
   let body = '';
   if (tab === 'train') {
@@ -117,6 +123,7 @@ async function traineeDetail(ctx, id, tab) {
       const d = plan?.workout?.[i] || {};
       return `<details class="card" ${i === new Date().getDay() ? 'open' : ''}><summary><b>${DAYS[i]}</b> — ${esc(d.title || 'راحة')}</summary>
         <label>قالب جاهز<select data-tpl="${i}"><option value="">اختر...</option>${Object.keys(TEMPLATES).map(k => `<option>${k}</option>`).join('')}<option value="rest">يوم راحة</option></select></label>
+        <label>إضافة تمرين من المكتبة<select data-lib="${i}"><option value="">اختر تمرين...</option>${allExercises().map(x => `<option>${esc(x.name)}</option>`).join('')}</select></label>
         <label>عنوان اليوم<input name="t${i}" value="${esc(d.title)}"></label><label>التمارين<textarea name="i${i}" rows="6">${esc(d.items)}</textarea></label></details>`;
     }).join('')}<button class="btn big">حفظ البرنامج وإرساله</button></form>`;
   } else if (tab === 'food') {
@@ -141,6 +148,10 @@ async function traineeDetail(ctx, id, tab) {
     const i = s.dataset.tpl, rest = s.value === 'rest';
     $(`[name=t${i}]`).value = rest ? '' : s.value; $(`[name=i${i}]`).value = rest ? '' : TEMPLATES[s.value] || '';
   });
+  $$('[data-lib]').forEach(s => s.onchange = () => {
+    if (!s.value) return;
+    const ta = $(`[name=i${s.dataset.lib}]`); ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + s.value + ' | 3 | 12'; s.value = '';
+  });
   $('#wf') && ($('#wf').onsubmit = e => {
     e.preventDefault(); const d = new FormData(e.target);
     save(base + '/plan/current', { workout: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(i => [i, { title: d.get('t' + i).trim(), items: d.get('i' + i).trim() }])) });
@@ -159,4 +170,49 @@ async function traineeDetail(ctx, id, tab) {
       await db.del(base); location.hash = '#home';
     } catch { toast('تعذر الحذف'); }
   });
+}
+
+async function exercisesPage(ctx) {
+  const { db, root } = ctx, token = ctx.token;
+  const list = (await db.list('exercises').catch(() => [])).filter(c => c.name);
+  if (ctx.token !== token) return;
+  setCustom(list);
+  let editing = null;
+  const draw = () => {
+    root.innerHTML = shell('settings', `<header class="top"><a class="iconbtn" href="#settings" aria-label="رجوع">${icon('back')}</a><b>مكتبة التمارين</b></header>
+    <p class="muted">التمارين الجاهزة (${allExercises().filter(x => !x.custom).length}) تظهر تلقائياً للمتدرب بزر «؟» بجانب اسم التمرين عند تطابق الاسم. أضف هنا تمارينك الخاصة أو عدّل شرح تمرين جاهز بكتابة اسمه نفسه.</p>
+    <form id="xf" class="card"><h3>${editing ? 'تعديل تمرين' : 'إضافة تمرين'}</h3>
+      <label>اسم التمرين<input name="name" required maxlength="60" value="${esc(editing?.name)}"></label>
+      <label>العضلات المستهدفة<input name="muscle" maxlength="80" value="${esc(editing?.muscle)}"></label>
+      <label>طريقة الأداء (كل سطر خطوة)<textarea name="how" rows="5" maxlength="1500">${esc(editing?.how)}</textarea></label>
+      <label>نصائح (كل سطر نصيحة)<textarea name="tips" rows="3" maxlength="800">${esc(editing?.tips)}</textarea></label>
+      <label>رابط فيديو (اختياري، يبدأ بـ https)<input name="video" type="url" dir="ltr" maxlength="300" value="${esc(editing?.video)}"></label>
+      <label>صورة التمرين (اختياري)<input type="file" accept="image/*" id="xp"></label>
+      <button class="btn big">${editing ? 'حفظ التعديل' : 'إضافة'}</button>${editing ? '<button type="button" class="link" id="xc">إلغاء التعديل</button>' : ''}</form>
+    <h3>تمارينك الخاصة (${list.length})</h3>
+    ${list.map(c => `<section class="card"><div class="row"><b>${esc(c.name)}</b><span><button class="link" data-v="${esc(c.id)}">عرض</button><button class="link" data-e="${esc(c.id)}">تعديل</button><button class="link danger" data-d="${esc(c.id)}">حذف</button></span></div></section>`).join('') || '<p class="muted">لا توجد تمارين خاصة بعد.</p>'}
+    <h3>التمارين الجاهزة</h3>${allExercises().filter(x => !x.custom).map(x => `<button class="item" style="width:100%;font:inherit;color:inherit;text-align:start" data-b="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${esc(x.muscle)}</small></span>${icon('back')}</button>`).join('')}`);
+    $('#xc') && ($('#xc').onclick = () => { editing = null; draw(); });
+    $$('[data-b]').forEach(b => b.onclick = () => showExercise(allExercises().find(x => x.id === b.dataset.b)));
+    $$('[data-v]').forEach(b => b.onclick = () => showExercise({ ...list.find(x => x.id === b.dataset.v), custom: true }));
+    $$('[data-e]').forEach(b => b.onclick = () => { editing = list.find(x => x.id === b.dataset.e); draw(); scrollTo(0, 0); });
+    $$('[data-d]').forEach(b => b.onclick = async () => {
+      const c = list.find(x => x.id === b.dataset.d); if (!confirm(`حذف «${c.name}»؟`)) return;
+      try { await db.del('exercises/' + c.id); list.splice(list.indexOf(c), 1); setCustom(list); toast('تم الحذف'); draw(); } catch { toast('تعذر الحذف'); }
+    });
+    $('#xf').onsubmit = async e => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(e.target)); d.name = d.name.trim(); if (!d.name) return;
+      if (d.video && !/^https:\/\//i.test(d.video)) return toast('رابط الفيديو يجب أن يبدأ بـ https');
+      const btn = $('#xf .btn'); btn.disabled = true;
+      try {
+        const file = $('#xp').files[0];
+        if (file) d.photo = await shrink(file, 640, .7); else if (editing?.photo) d.photo = editing.photo;
+        if (editing) { await db.set('exercises/' + editing.id, d); Object.assign(editing, d); }
+        else { await db.add('exercises', d); list.push(...(await db.list('exercises')).filter(x => !list.some(y => y.id === x.id) && x.name)); }
+        setCustom(list); editing = null; toast('تم الحفظ ✅'); draw();
+      } catch (err) { console.error(err); toast('تعذر الحفظ، تأكد من نشر قواعد Firestore الجديدة'); btn.disabled = false; }
+    };
+  };
+  draw();
 }
