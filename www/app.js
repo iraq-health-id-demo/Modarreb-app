@@ -80,7 +80,7 @@ async function route() {
   scrollTo(0, 0);
   if (page === 'install') return installPage();
   if (!user) return authPage();
-  try { await (role ? coachPage(ctx, page, id, tab) : traineePage(ctx, page)); }
+  try { await (role ? coachPage(ctx, page, id, tab) : traineePage(ctx, page, id)); }
   catch (err) { console.error(err); toast('تعذر تحميل الصفحة، تأكد من الإنترنت'); }
 }
 
