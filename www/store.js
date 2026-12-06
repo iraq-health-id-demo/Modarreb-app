@@ -35,7 +35,7 @@ async function firebaseStore() {
 }
 
 function demoStore() {
-  const KEY = 'modarrebi-demo3';
+  const KEY = 'modarrebi-demo4';
   let mem;
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || mem || seed(); } catch { return mem || seed(); } };
   const subs = new Set();
@@ -81,7 +81,12 @@ function demoStore() {
       'trainees/demo1/messages/b': { from: 'trainee', text: 'كابتن، خلصت تمرين اليوم', at: now - 36e5 },
       'trainees/demo1/plan/membership': { start: iso(now - 25 * day), end: iso(now + 5 * day), fee: '50,000 د.ع' },
       'trainees/demo1/plan/current': {
-        workout: Object.fromEntries([0,1,2,3,4,5,6].map(i => [i, i === 5 ? { title: '', items: '' } : { title: 'صدر + ترايسبس', items: 'بنش برس مستوي | 4 | 10\nبنش مائل بالدمبل | 3 | 12\nتفتيح كيبل | 3 | 15\nترايسبس حبل | 4 | 12' }])),
+        workout: {
+          0: { title: 'صدر + ترايسبس', items: 'بنش برس مستوي | 4 | 10\nبنش مائل بالدمبل | 3 | 12\nتفتيح كيبل | 3 | 15\nترايسبس حبل | 4 | 12' },
+          1: { title: 'ظهر + بايسبس', items: 'سحب أمامي | 4 | 10\nتجديف بالبار | 4 | 10\nسحب أرضي | 3 | 12\nبايسبس بالبار | 3 | 12' },
+          2: { title: 'أرجل', items: 'سكوات | 4 | 10\nمكبس أرجل | 4 | 12\nتمديد أرجل | 3 | 15\nثني أرجل | 3 | 12' },
+          3: { title: 'أكتاف + بطن', items: 'ضغط أكتاف دمبل | 4 | 10\nرفرفة جانبية | 4 | 15\nكرنش | 3 | 20\nبلانك | 3 | 45 ثانية' },
+        },
         calories: 1850, protein: 160, carbs: 170, fat: 55,
         meals: 'الفطور: 3 بيضات + شوفان + موزة\nالغداء: 200غ صدر دجاج + رز + سلطة\nقبل التمرين: تمر + قهوة\nالعشاء: تونة أو لبن + خضار',
       },
