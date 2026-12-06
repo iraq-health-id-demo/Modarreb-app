@@ -1,4 +1,4 @@
-import { $, $$, esc, icon, today, DAYS, num, toast, brand, avatar } from './ui.js';
+import { $, $$, esc, icon, today, dayName, planDays, num, toast, brand, avatar } from './ui.js';
 import { progressView, chatView } from './shared.js';
 import { COACH_NAME } from './config.js';
 import { allExercises, setCustom, findExercise, showExercise } from './exercises.js';
@@ -119,13 +119,8 @@ async function traineeDetail(ctx, id, tab) {
   const tabs = [['info', 'المعلومات'], ['train', 'التمارين'], ['food', 'التغذية'], ['prog', 'التطور']];
   let body = '';
   if (tab === 'train') {
-    body = `<p class="muted">كل سطر تمرين: الاسم | المجموعات | التكرارات | ملاحظة</p><form id="wf">${[6, 0, 1, 2, 3, 4, 5].map(i => {
-      const d = plan?.workout?.[i] || {};
-      return `<details class="card" ${i === new Date().getDay() ? 'open' : ''}><summary><b>${DAYS[i]}</b> — ${esc(d.title || 'راحة')}</summary>
-        <label>قالب جاهز<select data-tpl="${i}"><option value="">اختر...</option>${Object.keys(TEMPLATES).map(k => `<option>${k}</option>`).join('')}<option value="rest">يوم راحة</option></select></label>
-        <label>إضافة تمرين من المكتبة<select data-lib="${i}"><option value="">اختر تمرين...</option>${allExercises().map(x => `<option>${esc(x.name)}</option>`).join('')}</select></label>
-        <label>عنوان اليوم<input name="t${i}" value="${esc(d.title)}"></label><label>التمارين<textarea name="i${i}" rows="6">${esc(d.items)}</textarea></label></details>`;
-    }).join('')}<button class="btn big">حفظ البرنامج وإرساله</button></form>`;
+    body = `<p class="muted">أيام التدريب مرتّبة: اليوم الأول ثم الثاني وهكذا، ويتنقل المتدرب بينها بالترتيب. كل سطر تمرين: الاسم | المجموعات | التكرارات | ملاحظة</p><form id="wf"><div id="days"></div>
+      <button type="button" class="btn ghost big" id="addday">＋ إضافة يوم تدريب</button><button class="btn big">حفظ البرنامج وإرساله</button></form>`;
   } else if (tab === 'food') {
     const f = (k, t) => `<label>${t}<input name="${k}" inputmode="numeric" value="${esc(plan?.[k])}"></label>`;
     body = `<form id="nf" class="card"><div class="two">${f('calories', 'السعرات')}${f('protein', 'بروتين (غ)')}${f('carbs', 'كارب (غ)')}${f('fat', 'دهون (غ)')}</div>
@@ -144,18 +139,31 @@ async function traineeDetail(ctx, id, tab) {
     <div class="tabs">${tabs.map(([k, t]) => `<a href="#t/${esc(id)}/${k}" class="${k === tab ? 'on' : ''}">${t}</a>`).join('')}</div>${body}</main>`;
 
   const save = async (path, data) => { try { await db.set(path, data); toast('تم الحفظ ✅'); } catch { toast('تعذر الحفظ'); } };
-  $$('[data-tpl]').forEach(s => s.onchange = () => {
-    const i = s.dataset.tpl, rest = s.value === 'rest';
-    $(`[name=t${i}]`).value = rest ? '' : s.value; $(`[name=i${i}]`).value = rest ? '' : TEMPLATES[s.value] || '';
-  });
-  $$('[data-lib]').forEach(s => s.onchange = () => {
-    if (!s.value) return;
-    const ta = $(`[name=i${s.dataset.lib}]`); ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + s.value + ' | 3 | 12'; s.value = '';
-  });
-  $('#wf') && ($('#wf').onsubmit = e => {
-    e.preventDefault(); const d = new FormData(e.target);
-    save(base + '/plan/current', { workout: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(i => [i, { title: d.get('t' + i).trim(), items: d.get('i' + i).trim() }])) });
-  });
+  if ($('#wf')) {
+    const collect = () => $$('.dayblk').map(el => ({ title: $('[name=t]', el).value.trim(), items: $('[name=i]', el).value.trim() }));
+    const mount = (days, open = days.length - 1) => {
+      $('#days').innerHTML = days.map((d, i) => `<details class="card dayblk" ${i === open ? 'open' : ''}><summary><b>${dayName(i)}</b> — ${esc(d.title || 'بدون عنوان')}</summary>
+        <label>قالب جاهز<select data-tpl><option value="">اختر...</option>${Object.keys(TEMPLATES).map(k => `<option>${k}</option>`).join('')}</select></label>
+        <label>إضافة تمرين من المكتبة<select data-lib><option value="">اختر تمرين...</option>${allExercises().map(x => `<option>${esc(x.name)}</option>`).join('')}</select></label>
+        <label>عنوان اليوم<input name="t" value="${esc(d.title)}" placeholder="مثال: صدر + ترايسبس"></label>
+        <label>التمارين<textarea name="i" rows="6">${esc(d.items)}</textarea></label>
+        ${days.length > 1 ? '<button type="button" class="link danger" data-rmday>حذف هذا اليوم</button>' : ''}</details>`).join('');
+      $$('.dayblk').forEach((el, i) => {
+        $('[data-tpl]', el).onchange = e => { if (!e.target.value) return; $('[name=t]', el).value = e.target.value; $('[name=i]', el).value = TEMPLATES[e.target.value] || ''; e.target.value = ''; };
+        $('[data-lib]', el).onchange = e => { if (!e.target.value) return; const ta = $('[name=i]', el); ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + e.target.value + ' | 3 | 12'; e.target.value = ''; };
+        $('[data-rmday]', el) && ($('[data-rmday]', el).onclick = () => { if (confirm(`حذف ${dayName(i)}؟`)) { const d = collect(); d.splice(i, 1); mount(d, Math.max(0, i - 1)); } });
+      });
+    };
+    const init = planDays(plan); mount(init.length ? init : [{ title: '', items: '' }], init.length ? -1 : 0);
+    $('#addday').onclick = () => { const d = collect(); if (d.length >= 12) return toast('الحد الأقصى 12 يوماً'); d.push({ title: '', items: '' }); mount(d); };
+    $('#wf').onsubmit = e => {
+      e.preventDefault();
+      const d = collect().filter(x => x.title || x.items);
+      const old = Object.keys(plan?.workout || {}).length;
+      // الأيام الزائدة عن الجديدة تُفرَّغ لأن الحفظ يدمج الحقول
+      save(base + '/plan/current', { workout: Object.fromEntries(Array.from({ length: Math.max(old, d.length, 1) }, (_, i) => [i, d[i] || { title: '', items: '' }])) });
+    };
+  }
   $('#nf') && ($('#nf').onsubmit = e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
     for (const k of ['calories', 'protein', 'carbs', 'fat']) d[k] = num(d[k]);
