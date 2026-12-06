@@ -1,4 +1,4 @@
-import { $, $$, esc, icon, num, today, DAYS, MONTHS, parseItems, toast, brand, lineChart, shrink, avatar } from './ui.js';
+import { $, $$, esc, icon, num, today, MONTHS, parseItems, toast, brand, lineChart, shrink, avatar, dayName, planDays, nextDay, minutes, TILE_ART } from './ui.js';
 import { progressView, chatView, byDate, FIELDS } from './shared.js';
 import { COACH_NAME } from './config.js';
 import { findExercise, showExercise, setCustom } from './exercises.js';
@@ -69,7 +69,16 @@ export async function profileForm(ctx, p = {}) {
   };
 }
 
-export async function traineePage(ctx, page) {
+const CHALLENGES = [
+  { id: 'water', t: 'اشرب 3 لتر ماء يومياً', d: 30, e: '💧' },
+  { id: 'steps', t: '10,000 خطوة يومياً', d: 14, e: '👟' },
+  { id: 'plank', t: 'بلانك دقيقة كل يوم', d: 14, e: '🔥' },
+  { id: 'sleep', t: 'نوم 7 ساعات فأكثر', d: 14, e: '😴' },
+  { id: 'sugar', t: 'بدون سكر مضاف', d: 21, e: '🍬' },
+  { id: 'streak', t: 'تمرّن 7 أيام متتالية', d: 7, e: '🏆' },
+];
+
+export async function traineePage(ctx, page, id) {
   const { db, user, root } = ctx;
   const base = 'trainees/' + user.uid;
   const token = ctx.token;
@@ -82,13 +91,14 @@ export async function traineePage(ctx, page) {
     return chatView(ctx, user.uid, 'trainee', 'المدرب ' + (c?.name || COACH_NAME), '#home');
   }
   if (page === 'profile') return profileForm(ctx, p);
-  const [plan, member, logs, workouts] = await Promise.all([db.get(base + '/plan/current'), db.get(base + '/plan/membership'), db.list(base + '/logs'), db.list(base + '/workouts')]);
+  const [plan, member, logs, workouts, chal] = await Promise.all([db.get(base + '/plan/current'), db.get(base + '/plan/membership'), db.list(base + '/logs'), db.list(base + '/workouts'), page === 'challenges' ? db.list(base + '/challenges').catch(() => []) : []]);
   if (page === 'workouts') setCustom(await db.list('exercises').catch(() => []));
   if (ctx.token !== token) return;
-  const dow = new Date().getDay();
-  const day = plan?.workout?.[dow];
+  const days = planDays(plan), nxt = nextDay(workouts, days.length);
+  const sel = page === 'workouts' && /^\d+$/.test(id || '') && +id < days.length ? +id : nxt;
+  const day = days[sel];
   const items = parseItems(day?.items);
-  const log = workouts.find(w => w.id === today());
+  const log = workouts.find(w => w.id === today() && w.day === sel);
   const sorted = byDate(logs);
   const weight = sorted.filter(l => l.weight != null).at(-1)?.weight ?? p.weight;
   const doneDays = workouts.filter(w => w.completed).length;
@@ -98,10 +108,21 @@ export async function traineePage(ctx, page) {
   let body = '';
 
   if (page === 'workouts') {
-    body = `<h2>برنامجي التدريبي</h2>
-    <section class="card hl"><div class="row"><b>اليوم: ${DAYS[dow]}</b><span class="tag">${esc(day?.title || 'راحة')}</span></div>
-    ${items.map((x, i) => `<div class="exrow"><label class="ex"><input type="checkbox" data-i="${i}" ${log?.done?.includes(i) ? 'checked' : ''}><span><b>${esc(x.name)}</b><small>${x.sets ? esc(x.sets) + ' مجموعات' : ''} ${x.reps ? '× ' + esc(x.reps) : ''} ${esc(x.note)}</small></span></label>${infoBtn(x.name)}</div>`).join('') || '<p class="muted">لا يوجد تمرين اليوم. استرح واستعد 💪</p>'}</section>
-    <h3>جدول الأسبوع</h3>${[6, 0, 1, 2, 3, 4, 5].map(i => { const d = plan?.workout?.[i]; return `<details class="card"><summary><b>${DAYS[i]}</b> — ${esc(d?.title || 'راحة')}</summary><ul>${parseItems(d?.items).map(x => `<li>${esc(x.name)} <small dir="ltr">${esc(x.sets)}${x.reps ? ' × ' + esc(x.reps) : ''}</small> ${infoBtn(x.name)}</li>`).join('')}</ul></details>`; }).join('')}`;
+    const doneN = log?.done?.length || 0;
+    body = `<h2>برنامجي التدريبي</h2>${days.length ? `<div class="chips">${days.map((d, i) => `<a class="chip ${i === sel ? 'on' : ''}" href="#workouts/${i}">${dayName(i)}${i === nxt ? ' ●' : ''}</a>`).join('')}</div>
+    <section class="card hl"><div class="row"><b>${dayName(sel)}</b><span class="tag">${esc(day.title || 'تمارين')}</span></div>
+    <div class="bar"><i style="width:${items.length ? Math.round(doneN / items.length * 100) : 0}%"></i></div>
+    ${items.map((x, i) => `<div class="exrow"><label class="ex"><input type="checkbox" data-i="${i}" ${log?.done?.includes(i) ? 'checked' : ''}><span><b>${esc(x.name)}</b><small>${x.sets ? esc(x.sets) + ' مجموعات' : ''} ${x.reps ? '× ' + esc(x.reps) : ''} ${esc(x.note)}</small></span></label>${infoBtn(x.name)}</div>`).join('')}</section>
+    <p class="muted center">● هو اليوم التالي في دورك. عند إكمال يوم يُفتح لك اليوم الذي بعده.</p>` : '<p class="muted">لم يرسل المدرب برنامجك بعد. راسله من زر الدردشة.</p>'}`;
+  } else if (page === 'challenges') {
+    const mine = Object.fromEntries(chal.map(c => [c.id, c]));
+    body = `<h2>التحديات</h2><p class="muted">اختر تحدياً وسجّل إنجازك كل يوم.</p>${CHALLENGES.map(c => {
+      const m = mine[c.id], n = m?.days?.length || 0, doneToday = m?.days?.includes(today());
+      return `<section class="card chal"><div class="row"><b>${c.e} ${esc(c.t)}</b><span class="tag">${c.d} يوم</span></div>
+        ${m ? `<div class="bar"><i style="width:${Math.min(100, Math.round(n / c.d * 100))}%"></i></div><small>${n >= c.d ? '🏆 أكملت التحدي!' : `أنجزت ${n} من ${c.d}`}</small>
+        ${n >= c.d ? `<button class="btn ghost big" data-cx="${c.id}" data-act="reset">ابدأ من جديد</button>` : `<button class="btn big" data-cx="${c.id}" data-act="check" ${doneToday ? 'disabled' : ''}>${doneToday ? 'أنجزت اليوم ✓' : 'أنجزت اليوم'}</button>`}`
+        : `<button class="btn big" data-cx="${c.id}" data-act="start">ابدأ التحدي</button>`}</section>`;
+    }).join('')}`;
   } else if (page === 'food') {
     body = `<h2>نظام التغذية</h2>${plan?.calories || plan?.meals ? `<section class="card"><div class="metrics">
       ${[['السعرات', plan.calories], ['بروتين (غ)', plan.protein], ['كارب (غ)', plan.carbs], ['دهون (غ)', plan.fat]].map(([t, v]) => `<div><small>${t}</small><b>${esc(v ?? '—')}</b></div>`).join('')}</div></section>
@@ -115,19 +136,23 @@ export async function traineePage(ctx, page) {
   } else if (page === 'account') {
     body = `${brand(true)}<section class="card who">${avatar(p)}<div><b>${esc(p.name)}</b><small>${esc(p.goal)} · ${esc(p.level)}</small></div></section>
       ${member?.end ? `<section class="card ${left < 7 ? 'warn' : ''}"><b>اشتراكي في الجيم</b><p>ينتهي: ${esc(member.end)} — ${left < 0 ? 'منتهي' : 'باقي ' + left + ' يوم'}</p></section>` : ''}
-      ${[['#profile', 'user', 'ملفي الشخصي'], ['#workouts', 'dumbbell', 'خطط التمارين'], ['#food', 'food', 'نظام التغذية'], ['#progress', 'chart', 'تقارير الأداء'], ['#chat', 'chat', 'المساعدة والدعم (دردشة)'], ['#install', 'phone', 'تثبيت التطبيق']].map(([h, i, t]) => `<a class="item" href="${h}">${icon(i)}<span>${t}</span>${icon('back')}</a>`).join('')}
+      ${[['#profile', 'user', 'ملفي الشخصي'], ['#workouts', 'dumbbell', 'خطط التمارين'], ['#challenges', 'trophy', 'التحديات'], ['#food', 'food', 'نظام التغذية'], ['#progress', 'chart', 'تقارير الأداء'], ['#chat', 'chat', 'المساعدة والدعم (دردشة)'], ['#install', 'phone', 'تثبيت التطبيق']].map(([h, i, t]) => `<a class="item" href="${h}">${icon(i)}<span>${t}</span>${icon('back')}</a>`).join('')}
       <button class="btn big" id="out">${icon('out')} تسجيل الخروج</button>
       <p class="muted center">MODARREBI · ${esc(COACH_NAME)}</p>`;
   } else {
     page = 'home';
-    const pts = sorted.filter(l => l.weight != null).map(l => ({ v: l.weight, label: MONTHS[+l.date.slice(5, 7) - 1] }));
-    body = `<header class="hello">${avatar(p)}<div><h2>أهلاً بك، ${esc(p.name.split(' ')[0])}</h2><p>كن أقوى كل يوم 💪</p></div></header>
+    const first = esc(p.name.split(' ')[0]);
+    const tile = (href, art, t, sub, cls = '') => `<a class="tile ${cls}" href="${href}"><div class="art">${TILE_ART[art]}</div><div class="tx"><b>${t}</b><small>${sub}</small><span class="go">${icon('back')}</span></div></a>`;
+    body = `<header class="topbar"><div class="logo"><img src="img/icon-192.png" alt=""><div><b>مدربي</b><small>MODARREBI</small></div></div><a class="me" href="#account" aria-label="حسابي">${avatar(p)}</a></header>
     ${left != null && left < 7 ? `<a class="card warn" href="#account">${left < 0 ? 'انتهى اشتراكك، راجع المدرب' : `اشتراكك ينتهي خلال ${left} يوم`}</a>` : ''}
-    <div class="stats"><div class="card">${icon('cal')}<b>${doneDays}</b><small>يوم تدريب</small></div><div class="card">${icon('dumbbell')}<b dir="ltr">${esc(weight)} kg</b><small>الوزن الحالي</small></div><div class="card hot">${icon('fire')}<b>${esc(plan?.calories ?? '—')}</b><small>سعرة يومية</small></div></div>
-    <section class="today"><img src="img/workout.jpg" alt=""><div><small>تمرين اليوم</small><h3>${esc(day?.title || (plan ? 'يوم راحة' : 'بانتظار خطة المدرب'))}</h3><a class="btn" href="#workouts">${log?.completed ? 'أُنجز ✅' : 'ابدأ التمرين'}</a></div></section>
-    <section class="card"><h3>${icon('chart')} تقدمك الرياضي</h3>${lineChart(pts)}</section>
-    <div class="two"><a class="card mini" href="#progress"><h3>${icon('target')} هدفك</h3><div class="row"><div><b dir="ltr">${esc(p.targetWeight ?? '—')} kg</b><small>الآن ${esc(weight)}</small></div>${ring(goalPct)}</div></a>
-    <a class="card mini" href="#food"><h3>${icon('food')} التغذية</h3><b>${esc(plan?.calories ?? '—')}</b><small>سعرة حرارية</small></a></div>`;
+    <section class="hero2"><img src="img/hero2.jpg" alt=""><div class="txt"><small>أهلاً ${first}</small><h1>أقوى نسخة<br><em>من نفسك</em></h1><p>مع مدربي .. نحو هدفك بثقة</p>
+      <a class="cta" href="${days.length ? '#workouts/' + nxt : '#workouts'}"><span>ابدأ التمرين الآن</span>${icon('play')}</a></div></section>
+    <div class="tiles">${tile('#workouts', 'dumbbell', 'التمارين', 'خطط وتمارين متنوعة')}${tile('#food', 'food', 'التغذية', 'خطط غذائية متكاملة', 'green')}
+    ${tile('#progress', 'chart', 'متابعة التقدم', 'راقب تطورك بسهولة')}${tile('#challenges', 'trophy', 'التحديات', 'اختر تحديك اليوم', 'gold')}</div>
+    <section class="todaycard"><div class="art">${TILE_ART.clip}</div><div class="in"><div class="hd"><span>تمرين اليوم</span>${icon('cal')}</div>
+      <h3>${days.length ? `${dayName(nxt)}: ${esc(day.title || 'تمارين')}` : 'بانتظار برنامج المدرب'}</h3>
+      <div class="meta"><span>${icon('dumbbell')}${items.length} تمارين</span><span>${icon('clock')}${items.length ? minutes(items) : 0} دقيقة</span><a class="btn" href="#workouts/${nxt}">عرض التفاصيل</a></div></div></section>
+    <p class="muted center">${doneDays} يوم تدريب منذ انضمامك · وزنك الحالي ${esc(weight)} كغ</p>`;
   }
   root.innerHTML = shell(page, body, p.unreadTrainee);
 
@@ -135,8 +160,15 @@ export async function traineePage(ctx, page) {
   $$('[data-exname]').forEach(b => b.onclick = () => { const e = findExercise(b.dataset.exname); if (e) showExercise(e); });
   $$('.ex input').forEach(c => c.onchange = () => {
     const done = $$('.ex input').filter(x => x.checked).map(x => +x.dataset.i);
-    db.set(`${base}/workouts/${today()}`, { done, completed: done.length === items.length }).catch(() => toast('تعذر الحفظ'));
+    db.set(`${base}/workouts/${today()}`, { done, completed: done.length === items.length, day: sel }).catch(() => toast('تعذر الحفظ'));
+    const bar = $('.bar i'); if (bar) bar.style.width = Math.round(done.length / items.length * 100) + '%';
     if (done.length === items.length) toast('أحسنت! أكملت تمرين اليوم 🔥');
+  });
+  $$('[data-cx]').forEach(b => b.onclick = async () => {
+    const c = CHALLENGES.find(x => x.id === b.dataset.cx), m = chal.find(x => x.id === c.id), act = b.dataset.act;
+    const daysDone = act === 'reset' || act === 'start' ? [] : [...(m?.days || []), today()];
+    try { await db.set(`${base}/challenges/${c.id}`, { days: daysDone, startedAt: act === 'check' ? m?.startedAt || Date.now() : Date.now() }); if (daysDone.length >= c.d) toast('🏆 مبروك! أكملت التحدي'); ctx.rerender(); }
+    catch { toast('تعذر الحفظ'); }
   });
   $('#mf') && ($('#mf').onsubmit = async e => {
     e.preventDefault();
